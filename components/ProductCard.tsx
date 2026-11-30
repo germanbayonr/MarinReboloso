@@ -62,7 +62,7 @@ export default function ProductCard({ product }: ProductCardProps) {
   const wishlisted = isInWishlist(product.id)
 
   return (
-    <Link href={`/producto/${product.id}`} className="group block" suppressHydrationWarning>
+    <Link href={`/producto/${product.id}`} prefetch={false} className="group block" suppressHydrationWarning>
       <div className="relative aspect-[4/5] overflow-hidden bg-stone-100 mb-4">
         {!inStock ? (
           <span className="absolute left-3 top-3 z-20 bg-neutral-900 px-2 py-1 text-[10px] uppercase tracking-wider text-white">

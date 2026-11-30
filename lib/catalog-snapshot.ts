@@ -1,16 +1,10 @@
-import { mapProductRow } from '@/lib/admin/map-product'
+import { unstable_cache } from 'next/cache'
 import type { AdminProduct } from '@/lib/admin/types'
 import { HOME_PAGE_STATIC_IMAGE_URLS } from '@/lib/home-page-images'
 import { collectUniqueImageUrls, productImageUrl } from '@/lib/image-delivery'
 import { allDisplayImagesForProduct } from '@/lib/product-display-images'
-import { getHiddenCollectionSlugs } from '@/lib/collections'
-import {
-  isMissingVariantsColumnError,
-  ADMIN_PRODUCT_SELECT_LITE,
-  ADMIN_PRODUCT_SELECT_LITE_LEGACY,
-} from '@/lib/admin/product-db-schema'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getMasterCatalogProducts, isSupabaseQuotaOrUnavailableError } from '@/lib/master-catalog-products'
+import { fetchCollectionsVisibleOnSite, getHiddenCollectionSlugs } from '@/lib/collections'
+import { fetchActiveProducts } from '@/lib/products-data-source'
 
 export interface SiteCatalogSnapshot {
   version: 1
@@ -32,60 +26,17 @@ function imageUrlsFromCollections(
   return urls
 }
 
-/** Una sola consulta de catálogo + imágenes para toda la web (prioridad: datos del panel en Supabase). */
+/** Una sola lectura cacheada de catálogo + imágenes para toda la web. */
 export async function buildSiteCatalogSnapshot(): Promise<SiteCatalogSnapshot> {
   const hiddenCollectionSlugs = Array.from(await getHiddenCollectionSlugs())
-  let products: AdminProduct[] = []
-  let fromFallback = false
-  let collectionHeroUrls: string[] = []
-
-  try {
-    const sb = createSupabaseServerClient()
-    let { data, error } = await sb
-      .from('products')
-      .select(ADMIN_PRODUCT_SELECT_LITE)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false, nullsFirst: false })
-      .limit(5000)
-
-    if (error && isMissingVariantsColumnError(error.message)) {
-      const legacy = await sb
-        .from('products')
-        .select(ADMIN_PRODUCT_SELECT_LITE_LEGACY)
-        .eq('is_active', true)
-        .order('created_at', { ascending: false, nullsFirst: false })
-        .limit(5000)
-      data = legacy.data
-      error = legacy.error
-    }
-
-    if (error) {
-      if (isSupabaseQuotaOrUnavailableError(error.message)) {
-        products = getMasterCatalogProducts()
-        fromFallback = true
-      } else {
-        throw new Error(error.message)
-      }
-    } else {
-      products = (data ?? []).map((row) => mapProductRow(row as Record<string, unknown>))
-    }
-
-    if (!fromFallback) {
-      const { data: collections } = await sb
-        .from('collections')
-        .select('hero_image_left,hero_image_right')
-        .eq('visible_on_site', true)
-      collectionHeroUrls = imageUrlsFromCollections(collections ?? [])
-    }
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e)
-    if (isSupabaseQuotaOrUnavailableError(message)) {
-      products = getMasterCatalogProducts()
-      fromFallback = true
-    } else {
-      throw e instanceof Error ? e : new Error(message)
-    }
+  const loaded = await fetchActiveProducts()
+  if (loaded.error && !loaded.fromFallback && loaded.products.length === 0) {
+    throw new Error(loaded.error)
   }
+  const products: AdminProduct[] = loaded.products
+  const fromFallback = loaded.fromFallback
+  const collections = fromFallback ? [] : await fetchCollectionsVisibleOnSite()
+  const collectionHeroUrls = imageUrlsFromCollections(collections)
 
   const productImageUrls = products.flatMap((p) =>
     allDisplayImagesForProduct(p).map((u) => productImageUrl(String(u))),
@@ -106,3 +57,13 @@ export async function buildSiteCatalogSnapshot(): Promise<SiteCatalogSnapshot> {
     imageUrls,
   }
 }
+
+export const getCachedSiteCatalogSnapshot = unstable_cache(
+  async () => {
+    const snapshot = await buildSiteCatalogSnapshot()
+    if (snapshot.fromFallback) throw new Error('catalog fallback')
+    return snapshot
+  },
+  ['site-catalog-snapshot'],
+  { tags: ['catalog'], revalidate: 3600 },
+)

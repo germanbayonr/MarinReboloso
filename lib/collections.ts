@@ -7,8 +7,8 @@ import {
   HERO_JAIPUR_LEFT,
   HERO_JAIPUR_RIGHT,
 } from '@/lib/home-page-images'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
-import { getServiceSupabase } from '@/lib/admin/server'
+import { unstable_cache } from 'next/cache'
+import { createPublicCatalogClient } from '@/lib/supabase-server'
 
 const COLLECTION_SELECT =
   'id,slug,label,description,hero_image_left,hero_image_right,is_active,sort_order,homepage_order,visible_on_homepage,visible_on_site'
@@ -110,16 +110,25 @@ export {
 
 export { slugifyCollectionLabel } from '@/lib/collection-slug'
 
-export async function fetchCollectionsVisibleOnSite(): Promise<CollectionRecord[]> {
-  try {
-    const sb = createSupabaseServerClient()
+const readCollectionsVisibleOnSite = unstable_cache(
+  async () => {
+    const sb = createPublicCatalogClient()
     const { data, error } = await sb
       .from('collections')
       .select(COLLECTION_SELECT)
       .eq('visible_on_site', true)
       .order('homepage_order', { ascending: true })
-    if (error || !data?.length) return FALLBACK.filter((c) => c.visible_on_site)
+    if (error) throw new Error(error.message)
+    if (!data?.length) return FALLBACK.filter((c) => c.visible_on_site)
     return data.map((row) => mapRow(row as Record<string, unknown>))
+  },
+  ['collections-visible-on-site'],
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
+export async function fetchCollectionsVisibleOnSite(): Promise<CollectionRecord[]> {
+  try {
+    return await readCollectionsVisibleOnSite()
   } catch {
     return FALLBACK.filter((c) => c.visible_on_site)
   }
@@ -131,21 +140,30 @@ export async function fetchActiveCollections(): Promise<CollectionRecord[]> {
 }
 
 /** Colecciones que aparecen en la portada (home), ordenadas */
-export async function fetchHomepagePortadaCollections(): Promise<CollectionRecord[]> {
-  try {
-    const sb = createSupabaseServerClient()
+const readHomepagePortadaCollections = unstable_cache(
+  async () => {
+    const sb = createPublicCatalogClient()
     const { data, error } = await sb
       .from('collections')
       .select(COLLECTION_SELECT)
       .eq('visible_on_site', true)
       .eq('visible_on_homepage', true)
       .order('homepage_order', { ascending: true })
-    if (error || !data?.length) {
+    if (error) throw new Error(error.message)
+    if (!data?.length) {
       return FALLBACK.filter((c) => c.visible_on_homepage && c.visible_on_site).sort(
         (a, b) => a.homepage_order - b.homepage_order,
       )
     }
     return data.map((row) => mapRow(row as Record<string, unknown>))
+  },
+  ['collections-homepage'],
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
+export async function fetchHomepagePortadaCollections(): Promise<CollectionRecord[]> {
+  try {
+    return await readHomepagePortadaCollections()
   } catch {
     return FALLBACK.filter((c) => c.visible_on_homepage && c.visible_on_site).sort(
       (a, b) => a.homepage_order - b.homepage_order,
@@ -155,6 +173,7 @@ export async function fetchHomepagePortadaCollections(): Promise<CollectionRecor
 
 export async function fetchAllCollectionsAdmin(): Promise<CollectionRecord[]> {
   try {
+    const { getServiceSupabase } = await import('@/lib/admin/server')
     const sb = getServiceSupabase()
     const { data, error } = await sb
       .from('collections')
@@ -167,12 +186,20 @@ export async function fetchAllCollectionsAdmin(): Promise<CollectionRecord[]> {
   }
 }
 
+const readHiddenCollectionSlugs = unstable_cache(
+  async () => {
+    const sb = createPublicCatalogClient()
+    const { data, error } = await sb.from('collections').select('slug,visible_on_site').eq('visible_on_site', false)
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((row) => String((row as { slug: string }).slug).toLowerCase().trim())
+  },
+  ['collections-hidden-slugs'],
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
 export async function getHiddenCollectionSlugs(): Promise<Set<string>> {
   try {
-    const sb = getServiceSupabase()
-    const { data, error } = await sb.from('collections').select('slug,visible_on_site').eq('visible_on_site', false)
-    if (error || !data?.length) return new Set()
-    return new Set(data.map((r) => String((r as { slug: string }).slug).toLowerCase().trim()))
+    return new Set(await readHiddenCollectionSlugs())
   } catch {
     return new Set()
   }
@@ -201,7 +228,7 @@ export async function fetchCollectionBySlug(slug: string): Promise<CollectionRec
   const localFallback = fallbackCollectionBySlug(normalized)
 
   try {
-    const sb = createSupabaseServerClient()
+    const sb = createPublicCatalogClient()
     const { data, error } = await sb
       .from('collections')
       .select(COLLECTION_SELECT)

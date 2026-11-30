@@ -1,11 +1,12 @@
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+export const revalidate = 3600
+export const dynamicParams = true
 
 import Navbar from '@/components/Navbar'
 import Footer from '@/components/Footer'
 import ProductCatalogClient from '@/components/ProductCatalogClient'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { fetchActiveProducts } from '@/lib/products-data-source'
 import { filterProductsByCollectionVisibility } from '@/lib/product-collection-visibility'
+import { gridImageFieldForProduct } from '@/lib/product-display-images'
 
 function toNumber(value: unknown) {
   const n = typeof value === 'number' ? value : Number(value)
@@ -20,46 +21,43 @@ function titleize(slug: string) {
     .join(' ')
 }
 
+export async function generateStaticParams() {
+  try {
+    const { products, fromFallback } = await fetchActiveProducts()
+    if (fromFallback) return []
+    const slugs = new Set<string>()
+    for (const product of products) {
+      const slug = String(product.category ?? '').trim().toLowerCase()
+      if (slug) slugs.add(slug)
+    }
+    return Array.from(slugs).map((slug) => ({ slug }))
+  } catch {
+    return []
+  }
+}
+
 export default async function CategoriaPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
-  const supabase = createSupabaseServerClient()
+  const normalized = String(slug ?? '').trim().toLowerCase()
+  const { products, error } = await fetchActiveProducts()
 
-  const { data, error } = await supabase
-    .from('products')
-    .select('*')
-    .eq('is_active', true)
-    .ilike('category', slug)
-    .order('is_new_arrival', { ascending: false })
-    .order('name', { ascending: true })
-    .limit(5000)
-
-  const products: Array<{
-    id: string
-    name: string
-    price: number
-    image_url: string[]
-    category: string | null
-    collection: string | null
-    is_new_arrival: boolean
-    stock?: number | null
-    in_stock?: boolean | null
-  }> = error
+  const matched = error
     ? []
-    : (data ?? []).map((row: any) => ({
-        id: String(row.id),
-        name: String(row.name ?? ''),
-        price: toNumber(row.price),
-        image_url: Array.isArray(row.image_url) ? row.image_url : (row.image_url ? [row.image_url] : []),
-        category: row.category ?? null,
-        collection: row.collection ?? null,
-        is_new_arrival: Boolean(row.is_new_arrival),
-        stock: typeof row.stock === 'number' ? row.stock : null,
-        in_stock: typeof row.in_stock === 'boolean' ? row.in_stock : null,
-      }))
+    : products
+        .filter((product) => String(product.category ?? '').trim().toLowerCase() === normalized)
+        .map((product) => ({
+          id: product.id,
+          name: product.name,
+          price: toNumber(product.price),
+          image_url: gridImageFieldForProduct(product),
+          category: product.category,
+          collection: product.collection,
+          is_new_arrival: Boolean(product.is_new_arrival),
+          in_stock: product.in_stock,
+        }))
 
-  const visibleProducts = await filterProductsByCollectionVisibility(products)
-
-  const title = titleize(String(slug ?? ''))
+  const visibleProducts = await filterProductsByCollectionVisibility(matched)
+  const title = titleize(normalized)
 
   if (visibleProducts.length === 0) {
     return (

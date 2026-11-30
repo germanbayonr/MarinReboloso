@@ -41,7 +41,11 @@ function getStripeClient(): Stripe {
 export async function getPromotions(): Promise<PromotionRow[]> {
   await ensureAdminOrRedirect()
   const sb = getServiceSupabase()
-  const { data, error } = await sb.from('promotions').select('*').order('created_at', { ascending: false }).limit(500)
+  const { data, error } = await sb
+    .from('promotions')
+    .select('id,type,code,discount_percentage,announcement_text,is_active,created_at')
+    .order('created_at', { ascending: false })
+    .limit(500)
   if (error) throw new Error(error.message)
   return (data ?? []) as PromotionRow[]
 }
@@ -74,7 +78,7 @@ export async function createPromotion(
       announcement_text: announcementText || null,
       is_active: false,
     })
-    .select('*')
+    .select('id,type,code,discount_percentage,announcement_text,is_active,created_at')
     .single()
   if (error) return { ok: false, error: error.message }
   try {
@@ -122,7 +126,13 @@ export async function syncAllPromotionsToStripe(): Promise<{
 
   if (promotions.length === 0) return { ok: true, synced: 0, failed: 0, errors: [] }
 
-  const stripe = getStripeClient()
+  let stripe: Stripe
+  try {
+    stripe = getStripeClient()
+  } catch (stripeError) {
+    const message = stripeError instanceof Error ? stripeError.message : 'Falta STRIPE_SECRET_KEY.'
+    return { ok: false, error: message }
+  }
   let synced = 0
   let failed = 0
   const errors: Array<{ code: string; message: string }> = []
@@ -179,7 +189,7 @@ export async function updatePromotion(
       announcement_text: announcementText || null,
     })
     .eq('id', id)
-    .select('*')
+    .select('id,type,code,discount_percentage,announcement_text,is_active,created_at')
     .single()
   if (error) return { ok: false, error: error.message }
   try {
@@ -210,7 +220,7 @@ export async function togglePromotionActive(
     .from('promotions')
     .update({ is_active: status })
     .eq('id', id)
-    .select('*')
+    .select('id,type,code,discount_percentage,announcement_text,is_active,created_at')
     .single()
   if (error) return { ok: false, error: error.message }
   try {
@@ -240,18 +250,20 @@ export async function deletePromotion(id: string): Promise<{ ok: true } | { ok: 
     .eq('id', id)
     .maybeSingle()
   if (fetchError) return { ok: false, error: fetchError.message }
+  if (existingPromotion?.code) {
+    try {
+      const stripe = getStripeClient()
+      await disableStripePromotionCodesByCode({
+        stripe,
+        code: String(existingPromotion.code),
+      })
+    } catch (stripeError) {
+      const message = stripeError instanceof Error ? stripeError.message : 'Error al desactivar promoción en Stripe.'
+      return { ok: false, error: `La promoción sigue en la base de datos. ${message}` }
+    }
+  }
   const { error } = await sb.from('promotions').delete().eq('id', id)
   if (error) return { ok: false, error: error.message }
-  try {
-    const stripe = getStripeClient()
-    await disableStripePromotionCodesByCode({
-      stripe,
-      code: String(existingPromotion?.code ?? ''),
-    })
-  } catch (stripeError) {
-    const message = stripeError instanceof Error ? stripeError.message : 'Error al desactivar promoción en Stripe.'
-    return { ok: false, error: message }
-  }
   revalidatePromotionSurfaces()
   return { ok: true }
 }

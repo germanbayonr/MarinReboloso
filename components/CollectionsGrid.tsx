@@ -64,8 +64,9 @@ export default function CollectionsGrid() {
 
 function CollectionCard({ collection }: { collection: typeof collections[0] }) {
   return (
-    <Link 
+    <Link
       href={`/coleccion/${collection.slug}`}
+      prefetch={false}
       className="group block relative overflow-hidden bg-stone-100"
       suppressHydrationWarning
     >

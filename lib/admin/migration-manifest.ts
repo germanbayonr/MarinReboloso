@@ -22,6 +22,7 @@ export const REPO_MIGRATION_FILES = [
   '20260408120000_ensure_products_is_active_idempotent.sql',
   '20260427114500_create_promotions.sql',
   '20260923160000_orders_customer_phone.sql',
+  '20261006120000_orders_webhook_email_columns.sql',
 ] as const
 
 export type MigrationProbeId =
@@ -30,6 +31,7 @@ export type MigrationProbeId =
   | 'products.is_active'
   | 'orders.customer_phone'
   | 'orders.total_amount'
+  | 'orders.emails_sent'
   | 'collections.table'
   | 'promotions.table'
   | 'customers.email'
@@ -54,6 +56,11 @@ export const MIGRATION_PROBES: { id: MigrationProbeId; migrationFile: string; de
     id: 'orders.total_amount',
     migrationFile: '20260402120000_orders_total_amount.sql',
     description: 'Columna total_amount en orders',
+  },
+  {
+    id: 'orders.emails_sent',
+    migrationFile: '20261006120000_orders_webhook_email_columns.sql',
+    description: 'Columnas emails_sent, stripe_event_id y shipping_cents en orders',
   },
   {
     id: 'collections.table',

@@ -35,6 +35,14 @@ const nextConfig = {
       },
     ],
   },
+  async redirects() {
+    return [
+      { source: '/index', destination: '/', permanent: true },
+      { source: '/register', destination: '/registro', permanent: true },
+      { source: '/carrito', destination: '/cart', permanent: true },
+      { source: '/productos/:categoria', destination: '/categoria/:categoria', permanent: true },
+    ]
+  },
   async headers() {
     return [
       {

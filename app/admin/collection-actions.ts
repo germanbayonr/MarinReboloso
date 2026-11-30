@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 import { ensureAdminOrRedirect, getServiceSupabase, assertAdminMutationContext } from '@/lib/admin/server'
 import { logAdminSupabaseIssue } from '@/lib/admin/supabase-admin-log'
 import { slugifyCollectionLabel } from '@/lib/collection-slug'
@@ -63,6 +64,7 @@ function mapCollectionRow(row: Record<string, unknown>): CollectionRecord {
 function afterCollectionMutation(slug?: string) {
   clearHiddenCollectionSlugCache()
   revalidateCollectionPaths(slug)
+  revalidatePublicCatalog({ collectionSlug: slug })
 }
 
 export type CreateCollectionInput = {
@@ -151,7 +153,7 @@ function collectionProductSlugs(slug: string): string[] {
 
 export async function adminDeleteCollection(
   slug: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; warning?: string } | { ok: false; error: string }> {
   const ctx = await assertAdminMutationContext()
   if (!ctx.ok) return { ok: false, error: ctx.error }
   const normalized = String(slug ?? '').toLowerCase().trim()
@@ -187,15 +189,17 @@ export async function adminDeleteCollection(
     return { ok: false, error: deleteErr.message }
   }
 
+  let warning: string | undefined
   if (heroUrlsToRemove.length > 0) {
     const removed = await removeProductImagesFromSupabaseStorage(sb, heroUrlsToRemove)
     if (!removed.ok) {
       logAdminSupabaseIssue('COLLECTION_DELETE_STORAGE', removed.error, { slug: normalized })
+      warning = `La colección se eliminó, pero las imágenes de portada siguen en Storage: ${removed.error}`
     }
   }
 
   afterCollectionMutation(normalized)
-  return { ok: true }
+  return warning ? { ok: true, warning } : { ok: true }
 }
 
 export async function adminUpdateCollection(

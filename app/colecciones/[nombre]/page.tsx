@@ -1,3 +1,5 @@
+export const revalidate = 3600
+
 import { notFound } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import CollectionClient from '@/components/CollectionClient'

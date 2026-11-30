@@ -1,4 +1,6 @@
-import { Clock, Package, ShoppingCart, TrendingUp } from 'lucide-react'
+import { Package, ShoppingCart } from 'lucide-react'
+import { AdminRevenueCard, type RevenueOrderPoint } from '@/components/admin/AdminRevenueCard'
+import { AdminRecentOrders, type DashboardOrderRow } from '@/components/admin/AdminRecentOrders'
 import { ensureAdminOrRedirect, getServiceSupabase } from '@/lib/admin/server'
 import { loadAdminOrdersForPanel } from '@/lib/admin/load-admin-orders'
 import { loadAdminProductsForPanel } from '@/lib/admin/load-admin-products'
@@ -39,7 +41,7 @@ function formatOrderDate(iso: string | null | undefined): string {
   try {
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return '—'
-    return d.toLocaleDateString('es-ES', { year: 'numeric', month: 'short', day: 'numeric' })
+    return d.toLocaleDateString('es-ES', { month: 'short', day: 'numeric' })
   } catch {
     return '—'
   }
@@ -53,48 +55,6 @@ function isInCurrentMonth(iso: string | null | undefined): boolean {
   return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()
 }
 
-function orderCountsForRevenue(status: string): boolean {
-  return status !== 'cancelado' && status !== 'reembolsado'
-}
-
-function orderRevenueAmount(totalAmount: number | null | undefined, status: string): number {
-  if (!orderCountsForRevenue(status)) return 0
-  return typeof totalAmount === 'number' && Number.isFinite(totalAmount) ? totalAmount : 0
-}
-
-function formatEur(amount: number): string {
-  return new Intl.NumberFormat('es-ES', {
-    style: 'currency',
-    currency: 'EUR',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount)
-}
-
-type DashboardOrderRow = {
-  key: string
-  ref: string
-  customer: string
-  product: string
-  amountLabel: string
-  status: string
-  dateLabel: string
-}
-
-const STATUS_STYLES: Record<string, string> = {
-  entregado: 'bg-green-50 text-green-700',
-  enviado: 'bg-blue-50 text-blue-700',
-  pendiente: 'bg-amber-50 text-amber-700',
-  preparando: 'bg-violet-50 text-violet-700',
-  cancelado: 'bg-neutral-100 text-neutral-600',
-  reembolsado: 'bg-orange-50 text-orange-800',
-  paid: 'bg-emerald-50 text-emerald-800',
-}
-
-function statusClass(status: string) {
-  return STATUS_STYLES[status] ?? 'bg-secondary text-muted-foreground'
-}
-
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
@@ -106,7 +66,7 @@ export default async function AdminDashboardPage() {
     loadAdminProductsForPanel(sb),
   ])
 
-  const orders: DashboardOrderRow[] = ordersRaw.slice(0, 20).map((row) => {
+  const orders: DashboardOrderRow[] = ordersRaw.map((row) => {
     const id = String(row.id ?? '')
     const lineSummary = row.line_summary != null ? String(row.line_summary).trim() : ''
     const fromJson = firstItemLabel(row.items_json)
@@ -147,19 +107,13 @@ export default async function AdminDashboardPage() {
   const syncedCount = products.filter((p) => !!p.stripe_price_id).length
 
   const ordersThisMonth = ordersRaw.filter((o) => isInCurrentMonth(o.created_at))
-  const monthRevenue = ordersThisMonth.reduce(
-    (sum, o) => sum + orderRevenueAmount(o.total_amount, String(o.status ?? '')),
-    0,
-  )
-  const monthOrderCount = ordersThisMonth.filter((o) => orderCountsForRevenue(String(o.status ?? ''))).length
+  const revenueOrders: RevenueOrderPoint[] = ordersRaw.map((order) => ({
+    createdAt: order.created_at != null ? String(order.created_at) : null,
+    totalAmount: typeof order.total_amount === 'number' && Number.isFinite(order.total_amount) ? order.total_amount : null,
+    status: String(order.status ?? ''),
+  }))
 
   const STATS = [
-    {
-      label: 'Ingresos este mes',
-      value: formatEur(monthRevenue),
-      change: `${monthOrderCount} pedido${monthOrderCount === 1 ? '' : 's'} en el mes`,
-      icon: TrendingUp,
-    },
     {
       label: 'Pedidos totales',
       value: String(ordersRaw.length),
@@ -183,91 +137,25 @@ export default async function AdminDashboardPage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
+        <AdminRevenueCard orders={revenueOrders} />
         {STATS.map(({ label, value, change, icon: Icon }) => (
-          <div key={label} className="bg-white border border-border p-5 space-y-3">
-            <div className="flex items-start justify-between">
-              <p className="text-xs text-muted-foreground uppercase tracking-wider">{label}</p>
-              <Icon className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} />
+          <div key={label} className="flex h-full flex-col border border-border bg-white p-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">{label}</p>
+              <Icon className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
             </div>
-            <div>
-              <p className="font-serif text-2xl text-foreground" suppressHydrationWarning>
-                {value}
-              </p>
-              <p className="text-xs text-muted-foreground mt-1">{change}</p>
-            </div>
+            <p className="mt-3 font-serif text-2xl text-foreground" suppressHydrationWarning>
+              {value}
+            </p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">{change}</p>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2 bg-white border border-border">
-          <div className="px-5 py-4 border-b border-border flex items-center justify-between">
-            <h2 className="text-sm font-medium tracking-wide uppercase">Últimos pedidos</h2>
-            <Clock className="w-4 h-4 text-muted-foreground" strokeWidth={1.5} />
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="text-left text-xs text-muted-foreground uppercase tracking-wider px-5 py-3 font-normal">
-                    Pedido
-                  </th>
-                  <th className="text-left text-xs text-muted-foreground uppercase tracking-wider px-5 py-3 font-normal">
-                    Cliente
-                  </th>
-                  <th className="text-left text-xs text-muted-foreground uppercase tracking-wider px-5 py-3 font-normal hidden md:table-cell">
-                    Producto
-                  </th>
-                  <th className="text-right text-xs text-muted-foreground uppercase tracking-wider px-5 py-3 font-normal">
-                    Importe
-                  </th>
-                  <th className="text-left text-xs text-muted-foreground uppercase tracking-wider px-5 py-3 font-normal hidden sm:table-cell">
-                    Fecha
-                  </th>
-                  <th className="text-left text-xs text-muted-foreground uppercase tracking-wider px-5 py-3 font-normal">
-                    Estado
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-5 py-8 text-center text-sm text-muted-foreground">
-                      No hay pedidos todavía.
-                    </td>
-                  </tr>
-                ) : (
-                  orders.map((order) => (
-                    <tr
-                      key={order.key}
-                      className="border-b border-border last:border-0 hover:bg-secondary/40 transition-colors"
-                    >
-                      <td className="px-5 py-3.5 text-xs font-mono text-muted-foreground">{order.ref}</td>
-                      <td className="px-5 py-3.5 text-sm">{order.customer}</td>
-                      <td className="px-5 py-3.5 text-sm text-muted-foreground hidden md:table-cell">
-                        {order.product}
-                      </td>
-                      <td className="px-5 py-3.5 text-sm text-right font-medium">{order.amountLabel}</td>
-                      <td
-                        className="px-5 py-3.5 text-xs text-muted-foreground hidden sm:table-cell"
-                        suppressHydrationWarning
-                      >
-                        {order.dateLabel}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <span
-                          className={`text-xs px-2 py-0.5 rounded-full capitalize ${statusClass(order.status)}`}
-                        >
-                          {order.status || '—'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
+        <div className="xl:col-span-2">
+          <AdminRecentOrders orders={orders} />
         </div>
 
         <div className="bg-white border border-border">

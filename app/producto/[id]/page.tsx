@@ -1,39 +1,31 @@
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+export const revalidate = 3600
+export const dynamicParams = true
 
 import { notFound } from 'next/navigation'
 import ProductDetailClient from '@/components/ProductDetailClient'
-import { fetchActiveProducts, fetchProductRowById } from '@/lib/products-data-source'
-import {
-  groupSimilarProductsForStorefront,
-  resolveStorefrontProductById,
-  type StorefrontProduct,
-} from '@/lib/product-variants'
-import { allDisplayImagesForProduct } from '@/lib/product-display-images'
+import { fetchActiveProducts, getStorefrontCatalog } from '@/lib/products-data-source'
+import { resolveStorefrontProductById } from '@/lib/product-variants'
 
-async function resolveStorefrontProduct(id: string): Promise<StorefrontProduct | null> {
-  const trimmed = String(id ?? '').trim()
-  if (!trimmed) return null
-
-  const { products } = await fetchActiveProducts()
-  const grouped = groupSimilarProductsForStorefront(products)
-  const fromGroup = resolveStorefrontProductById(grouped, trimmed)
-  if (fromGroup) return fromGroup
-
-  const { product } = await fetchProductRowById(trimmed, { includeInactive: true })
-  if (!product) return null
-  const urls = allDisplayImagesForProduct(product)
-  return {
-    ...product,
-    image_url: urls[0] ?? product.image_url,
-    image_urls: urls,
-    display_variants: product.has_variants && product.variants.items.length ? product.variants : null,
+export async function generateStaticParams() {
+  try {
+    const { products, fromFallback } = await fetchActiveProducts()
+    if (fromFallback) return []
+    return products
+      .map((product) => String(product.id ?? '').trim())
+      .filter(Boolean)
+      .map((id) => ({ id }))
+  } catch {
+    return []
   }
 }
 
 export default async function ProductoPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const product = await resolveStorefrontProduct(id)
+  const trimmed = String(id ?? '').trim()
+  if (!trimmed) notFound()
+
+  const catalog = await getStorefrontCatalog()
+  const product = resolveStorefrontProductById(catalog.grouped, trimmed)
   if (!product) notFound()
 
   return <ProductDetailClient product={product} />

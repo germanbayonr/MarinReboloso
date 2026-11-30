@@ -135,8 +135,7 @@ export async function POST(req: Request) {
 
     const line_items: Stripe.Checkout.SessionCreateParams.LineItem[] = cartItems.map((item) => {
       const checkoutId = checkoutIdMap.get(item.id) ?? item.id
-      const fromCart = item.stripe_price_id?.trim()
-      const priceId = (fromCart && fromCart.startsWith('price_') ? fromCart : null) ?? (byId.get(checkoutId) as string)
+      const priceId = byId.get(checkoutId) as string
       return {
         quantity: item.quantity,
         price: priceId,

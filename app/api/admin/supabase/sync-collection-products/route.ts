@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 
 function getSupabaseServiceClient(): any {
   const url = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim()
@@ -728,7 +729,10 @@ const CATEGORY_UPDATES: Record<string, UpdateItem[]> = {
 
 export async function POST(req: Request) {
   const token = req.headers.get('x-sync-token') || ''
-  const requiredToken = process.env.SYNC_TOKEN || 'MareboReverse2026'
+  const requiredToken = process.env.SYNC_TOKEN?.trim()
+  if (!requiredToken) {
+    return NextResponse.json({ success: false, error: 'Falta SYNC_TOKEN en el servidor.' }, { status: 503 })
+  }
   if (token !== requiredToken) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
   }
@@ -881,6 +885,8 @@ export async function POST(req: Request) {
       })
     }
   }
+
+  if (!dryRun && updated.length > 0) revalidatePublicCatalog()
 
   return NextResponse.json({
     success: errors.length === 0,

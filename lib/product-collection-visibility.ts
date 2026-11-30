@@ -4,15 +4,12 @@ export interface ProductWithCollection {
   collection?: string | null
 }
 
-let hiddenSlugsCache: Set<string> | null = null
-
 export async function getHiddenCollectionSlugSet(): Promise<Set<string>> {
-  if (!hiddenSlugsCache) hiddenSlugsCache = await getHiddenCollectionSlugs()
-  return hiddenSlugsCache
+  return getHiddenCollectionSlugs()
 }
 
 export function clearHiddenCollectionSlugCache() {
-  hiddenSlugsCache = null
+  return undefined
 }
 
 export async function isProductInHiddenCollection(product: ProductWithCollection): Promise<boolean> {

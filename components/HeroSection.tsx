@@ -17,6 +17,7 @@ export default function HeroSection() {
       <div className="grid grid-cols-1 md:grid-cols-2">
         <Link
           href="/coleccion/jaipur"
+          prefetch={false}
           className="group relative block h-[50vh] md:h-screen overflow-hidden"
         >
           <div
@@ -48,6 +49,7 @@ export default function HeroSection() {
 
         <Link
           href="/coleccion/jaipur"
+          prefetch={false}
           className="group relative block h-[50vh] md:h-screen overflow-hidden"
         >
           <div
@@ -85,6 +87,7 @@ export default function HeroSection() {
 
       <Link
         href="/coleccion/descara"
+        prefetch={false}
         className="group relative block w-full overflow-hidden h-[60svh] min-h-[60svh] sm:h-[70svh] sm:min-h-[70svh] lg:h-[80vh] lg:min-h-[80vh]"
       >
         <Image

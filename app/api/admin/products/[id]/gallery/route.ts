@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { runSyncProductGallery } from '@/lib/admin/product-edit-server'
 import { jsonError, jsonOk, requireAdminApiContext } from '@/lib/admin/require-admin-api'
+import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -38,6 +39,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       update_stripe_image,
     })
     if (!result.ok) return jsonError(result.error, 400)
+    revalidatePublicCatalog({ productId })
     return jsonOk({ product: result.product })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error interno al sincronizar galería'

@@ -30,6 +30,7 @@ export default function CollectionBanners() {
         <Link
           key={collection.href}
           href={collection.href}
+          prefetch={false}
           className="group block w-full relative overflow-hidden h-[60svh] min-h-[60svh] sm:h-[70svh] sm:min-h-[70svh] lg:h-[80vh] lg:min-h-[80vh]"
           suppressHydrationWarning
         >

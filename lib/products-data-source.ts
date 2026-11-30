@@ -1,3 +1,4 @@
+import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 import { mapProductRow } from '@/lib/admin/map-product'
 import type { AdminProduct } from '@/lib/admin/types'
@@ -8,7 +9,8 @@ import {
   isSupabaseQuotaOrUnavailableError,
 } from '@/lib/master-catalog-products'
 import { isMissingVariantsColumnError } from '@/lib/admin/product-db-schema'
-import { createSupabaseServerClient } from '@/lib/supabase-server'
+import { groupSimilarProductsForStorefront, type StorefrontProduct } from '@/lib/product-variants'
+import { createPublicCatalogClient } from '@/lib/supabase-server'
 
 const PRODUCT_SELECT =
   'id,name,price,original_price,discount_percent,image_url,category,collection,is_new_arrival,in_stock,is_active,created_at,has_variants,variants,description,stripe_price_id,stripe_product_id'
@@ -22,9 +24,9 @@ export interface ProductsFetchResult {
   error: string | null
 }
 
-export const fetchActiveProducts = cache(async (): Promise<ProductsFetchResult> => {
+async function loadActiveProductsUncached(): Promise<ProductsFetchResult> {
   try {
-    const sb = createSupabaseServerClient()
+    const sb = createPublicCatalogClient()
     let { data, error } = await sb
       .from('products')
       .select(PRODUCT_SELECT)
@@ -39,7 +41,7 @@ export const fetchActiveProducts = cache(async (): Promise<ProductsFetchResult> 
         .eq('is_active', true)
         .order('created_at', { ascending: false, nullsFirst: false })
         .limit(5000)
-      data = legacy.data
+      data = legacy.data as typeof data
       error = legacy.error
     }
 
@@ -63,15 +65,59 @@ export const fetchActiveProducts = cache(async (): Promise<ProductsFetchResult> 
     console.error('[products] No se usa catálogo maestro (precios ficticios):', message)
     return { products: [], fromFallback: false, error: message }
   }
+}
+
+const readCachedActiveProducts = unstable_cache(
+  async () => {
+    const result = await loadActiveProductsUncached()
+    if (result.fromFallback || result.error) {
+      throw new Error(result.error ?? 'catalog fallback')
+    }
+    return {
+      products: result.products,
+      grouped: groupSimilarProductsForStorefront(result.products),
+    }
+  },
+  ['storefront-active-products'],
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
+export const fetchActiveProducts = cache(async (): Promise<ProductsFetchResult> => {
+  try {
+    const cached = await readCachedActiveProducts()
+    return { products: cached.products, fromFallback: false, error: null }
+  } catch {
+    return loadActiveProductsUncached()
+  }
+})
+
+export const getStorefrontCatalog = cache(async (): Promise<{
+  products: AdminProduct[]
+  grouped: StorefrontProduct[]
+  fromFallback: boolean
+  error: string | null
+}> => {
+  try {
+    const cached = await readCachedActiveProducts()
+    return { products: cached.products, grouped: cached.grouped, fromFallback: false, error: null }
+  } catch {
+    const fresh = await loadActiveProductsUncached()
+    return {
+      products: fresh.products,
+      grouped: groupSimilarProductsForStorefront(fresh.products),
+      fromFallback: fresh.fromFallback,
+      error: fresh.error,
+    }
+  }
 })
 
 /** Productos de una colección en tienda: incluye pausados (`is_active=false`) para vista directa /coleccion/[slug]. */
-export async function fetchProductsForCollectionSlugData(collectionSlug: string): Promise<ProductsFetchResult & { collectionSlug: string }> {
+async function loadProductsForCollectionSlugUncached(collectionSlug: string): Promise<ProductsFetchResult & { collectionSlug: string }> {
   const normalized = String(collectionSlug ?? '').toLowerCase().trim()
   const slugFilters = collectionSlugsForProductFilter(normalized)
 
   try {
-    const sb = createSupabaseServerClient()
+    const sb = createPublicCatalogClient()
     let { data, error } = await sb
       .from('products')
       .select(PRODUCT_SELECT)
@@ -86,7 +132,7 @@ export async function fetchProductsForCollectionSlugData(collectionSlug: string)
         .in('collection', slugFilters)
         .order('created_at', { ascending: false, nullsFirst: false })
         .limit(5000)
-      data = legacy.data
+      data = legacy.data as typeof data
       error = legacy.error
     }
 
@@ -122,6 +168,28 @@ export async function fetchProductsForCollectionSlugData(collectionSlug: string)
   }
 }
 
+const readCachedCollectionProducts = unstable_cache(
+  async (collectionSlug: string) => {
+    const result = await loadProductsForCollectionSlugUncached(collectionSlug)
+    if (result.fromFallback || result.error) {
+      throw new Error(result.error ?? 'collection fallback')
+    }
+    return result
+  },
+  ['storefront-collection-products'],
+  { tags: ['catalog'], revalidate: 3600 },
+)
+
+export async function fetchProductsForCollectionSlugData(
+  collectionSlug: string,
+): Promise<ProductsFetchResult & { collectionSlug: string }> {
+  try {
+    return await readCachedCollectionProducts(collectionSlug)
+  } catch {
+    return loadProductsForCollectionSlugUncached(collectionSlug)
+  }
+}
+
 export async function fetchProductRowById(
   id: string,
   options?: { includeInactive?: boolean },
@@ -143,7 +211,7 @@ export async function fetchProductRowById(
   }
 
   try {
-    const sb = createSupabaseServerClient()
+    const sb = createPublicCatalogClient()
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-5][0-9a-f]{3}-[089ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trimmed)
     let query = sb.from('products').select(PRODUCT_SELECT)
     if (!includeInactive) query = query.eq('is_active', true)
@@ -155,7 +223,7 @@ export async function fetchProductRowById(
       if (!includeInactive) legacyQuery = legacyQuery.eq('is_active', true)
       legacyQuery = isUUID ? legacyQuery.eq('id', trimmed) : legacyQuery.ilike('name', trimmed.replace(/-/g, ' '))
       const legacy = await legacyQuery.maybeSingle()
-      data = legacy.data
+      data = legacy.data as typeof data
       error = legacy.error
     }
 

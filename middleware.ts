@@ -7,6 +7,15 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/admin/:path*',
+    '/mi-cuenta/:path*',
+    '/checkout/:path*',
+    '/pedido/:path*',
+    '/wishlist/:path*',
+    '/login',
+    '/register',
+    '/registro',
+    '/api/admin/:path*',
+    '/api/checkout/:path*',
   ],
 }

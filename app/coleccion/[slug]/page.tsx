@@ -1,20 +1,29 @@
-export const dynamic = 'force-dynamic'
-export const revalidate = 0
+export const revalidate = 3600
+export const dynamicParams = true
 
 import { notFound } from 'next/navigation'
 import NavbarWithCollections from '@/components/NavbarWithCollections'
 import Footer from '@/components/Footer'
 import CollectionHero from '@/components/CollectionHero'
 import CollectionProductsClient from '@/components/CollectionProductsClient'
-import { fetchCollectionBySlugAdmin } from '@/lib/collections'
+import { fetchCollectionBySlug, fetchCollectionsVisibleOnSite } from '@/lib/collections'
 import { fetchProductsForCollectionSlug, toCollectionGridProducts } from '@/lib/collection-products'
+
+export async function generateStaticParams() {
+  try {
+    const collections = await fetchCollectionsVisibleOnSite()
+    return collections.map((collection) => ({ slug: collection.slug }))
+  } catch {
+    return []
+  }
+}
 
 export default async function ColeccionPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
   const normalizedSlug = String(slug ?? '').toLowerCase().trim()
   if (!normalizedSlug) notFound()
 
-  const collectionMeta = await fetchCollectionBySlugAdmin(normalizedSlug)
+  const collectionMeta = await fetchCollectionBySlug(normalizedSlug)
   if (!collectionMeta) notFound()
 
   const title = collectionMeta.label

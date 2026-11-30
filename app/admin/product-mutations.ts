@@ -5,17 +5,21 @@ import { patchAdminProductRow } from '@/lib/admin/patch-admin-product'
 import { runAdminDeleteProduct, runAdminDeleteProducts } from '@/lib/admin/product-delete-server'
 import { revalidateStorefrontCatalogPaths } from '@/lib/admin/revalidate-catalog'
 
-/** Stock / visibilidad: sin revalidatePath (evita re-render RSC del panel en producción). La UI actualiza estado local. */
+/** Stock / visibilidad: revalida solo la tienda pública, nunca las rutas /admin. */
 export async function adminSetProductStock(id: string, in_stock: boolean) {
   const ctx = await assertAdminMutationContext()
   if (!ctx.ok) return { ok: false as const, error: ctx.error }
-  return patchAdminProductRow(ctx.sb, id, { in_stock })
+  const result = await patchAdminProductRow(ctx.sb, id, { in_stock })
+  if (result.ok) revalidateStorefrontCatalogPaths(null, id)
+  return result
 }
 
 export async function adminSetProductCatalogVisible(id: string, is_active: boolean) {
   const ctx = await assertAdminMutationContext()
   if (!ctx.ok) return { ok: false as const, error: ctx.error }
-  return patchAdminProductRow(ctx.sb, id, { is_active })
+  const result = await patchAdminProductRow(ctx.sb, id, { is_active })
+  if (result.ok) revalidateStorefrontCatalogPaths(null, id)
+  return result
 }
 
 export async function adminDeleteProduct(id: string) {

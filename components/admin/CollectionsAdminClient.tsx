@@ -136,6 +136,7 @@ export default function CollectionsAdminClient({ rows: initialRows }: { rows: Co
                     toast.error(res.error)
                     return
                   }
+                  if (res.warning) toast.warning(res.warning)
                   setRows((prev) => prev.filter((row) => row.slug !== toDelete.slug))
                   toast.success('Colección eliminada')
                   setToDelete(null)

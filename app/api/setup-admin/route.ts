@@ -5,7 +5,6 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const ADMIN_EMAIL = 'marebo.meri@gmail.com'
-const ADMIN_PASSWORD = 'admin123'
 
 export async function GET() {
   // Safety guard: never allow this endpoint in production.
@@ -15,10 +14,11 @@ export async function GET() {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const adminPassword = process.env.ADMIN_BOOTSTRAP_PASSWORD?.trim()
 
-  if (!url || !serviceKey) {
+  if (!url || !serviceKey || !adminPassword) {
     return NextResponse.json(
-      { success: false, error: 'Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY' },
+      { success: false, error: 'Faltan NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY o ADMIN_BOOTSTRAP_PASSWORD' },
       { status: 500 },
     )
   }
@@ -53,7 +53,7 @@ export async function GET() {
 
     const { error: createError } = await supabase.auth.admin.createUser({
       email: ADMIN_EMAIL,
-      password: ADMIN_PASSWORD,
+      password: adminPassword,
       email_confirm: true,
     })
 

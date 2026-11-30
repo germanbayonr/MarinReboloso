@@ -4,6 +4,7 @@ import { runAdminDeleteProduct } from '@/lib/admin/product-delete-server'
 import { runUpdateProduct } from '@/lib/admin/product-edit-server'
 import type { AdminProductInput } from '@/lib/admin/product-input'
 import { jsonError, jsonOk, requireAdminApiContext } from '@/lib/admin/require-admin-api'
+import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -38,6 +39,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     const result = await patchAdminProductRow(auth.sb, productId, patch)
     if (!result.ok) return jsonError(result.error, 400)
+    revalidatePublicCatalog({ productId })
     return jsonOk({ product: result.product })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error interno al actualizar producto'
@@ -67,6 +69,7 @@ export async function PUT(req: NextRequest, context: RouteContext) {
 
     const result = await runUpdateProduct(auth.sb, productId, input)
     if (!result.ok) return jsonError(result.error, 400)
+    revalidatePublicCatalog({ productId, collectionSlug: input.collection, categorySlug: input.category })
     return jsonOk({ product: result.product })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error interno al guardar producto'
@@ -85,6 +88,7 @@ export async function DELETE(_req: NextRequest, context: RouteContext) {
 
     const result = await runAdminDeleteProduct(auth.sb, productId)
     if (!result.ok) return jsonError(result.error, 400)
+    revalidatePublicCatalog({ productId })
     return jsonOk({ deleted: true })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error interno al eliminar producto'

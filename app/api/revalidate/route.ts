@@ -1,13 +1,15 @@
 import { NextResponse } from 'next/server'
-import { revalidatePath } from 'next/cache'
+import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(req: Request) {
   const url = new URL(req.url)
   const secret = url.searchParams.get('secret') || req.headers.get('x-revalidate-secret') || ''
-  const expected = process.env.REVALIDATION_SECRET || 'MareboClear2026'
-
+  const expected = process.env.REVALIDATION_SECRET?.trim()
+  if (!expected) {
+    return NextResponse.json({ revalidated: false, error: 'Falta REVALIDATION_SECRET en el servidor.' }, { status: 503 })
+  }
   if (secret !== expected) {
     return NextResponse.json({ revalidated: false, error: 'Unauthorized' }, { status: 401 })
   }
@@ -25,8 +27,7 @@ export async function GET(req: Request) {
     '/categoria/bolsos',
   ] as const
 
-  revalidatePath('/', 'layout')
-  for (const p of paths) revalidatePath(p)
+  revalidatePublicCatalog()
 
   return NextResponse.json({ revalidated: true, now: Date.now(), paths })
 }

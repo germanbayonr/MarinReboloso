@@ -35,7 +35,7 @@ export default function AdminSidebar({ onClose }: { onClose?: () => void }) {
   }
 
   return (
-    <aside className="w-60 h-full bg-white border-r border-border flex flex-col flex-shrink-0">
+    <aside className="flex h-full w-60 shrink-0 flex-col border-r border-border bg-white">
       {/* Logo */}
       <div className="px-6 py-5 border-b border-border">
         <Link href="/admin" className="block" suppressHydrationWarning onClick={onClose}>
@@ -49,7 +49,7 @@ export default function AdminSidebar({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5" aria-label="Navegación del panel">
+      <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3 py-4" aria-label="Navegación del panel">
         {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
           const isActive =
             href === '/admin' ? pathname === '/admin' || pathname === '/admin/' : pathname.startsWith(href)
@@ -74,7 +74,7 @@ export default function AdminSidebar({ onClose }: { onClose?: () => void }) {
       </nav>
 
       {/* Footer */}
-      <div className="px-3 py-4 border-t border-border space-y-0.5">
+      <div className="shrink-0 space-y-0.5 border-t border-border px-3 py-4">
         <Link
           href="/"
           suppressHydrationWarning

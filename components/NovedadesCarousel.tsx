@@ -92,6 +92,7 @@ export default function NovedadesCarousel() {
         </div>
         <Link
           href="/catalogo"
+          prefetch={false}
           className="flex items-center gap-2 font-sans text-xs tracking-widest uppercase hover:text-accent transition-colors"
           suppressHydrationWarning
         >
@@ -133,6 +134,7 @@ export default function NovedadesCarousel() {
       <div className="mt-12 md:mt-14 text-center">
         <Link
           href="/catalogo"
+          prefetch={false}
           className="inline-flex items-center gap-3 border border-foreground px-10 py-4 font-sans text-xs tracking-[0.25em] uppercase hover:bg-foreground hover:text-background transition-all duration-300"
           suppressHydrationWarning
         >

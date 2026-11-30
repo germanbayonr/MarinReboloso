@@ -52,8 +52,9 @@ export function InteractiveCard({ product, href }: InteractiveCardProps) {
         suppressHydrationWarning
       >
         {/* Image Link - entire container is clickable for navigation to product page */}
-        <Link 
+        <Link
           href={resolvedHref}
+          prefetch={false}
           className="absolute inset-0 z-0"
           suppressHydrationWarning
         >

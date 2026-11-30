@@ -123,7 +123,10 @@ async function listAllSupabaseProducts(supabase: any) {
 
 export async function POST(req: Request) {
   const token = req.headers.get('x-sync-token') || ''
-  const requiredToken = process.env.SYNC_TOKEN || 'MareboReverse2026'
+  const requiredToken = process.env.SYNC_TOKEN?.trim()
+  if (!requiredToken) {
+    return NextResponse.json({ success: false, error: 'Falta SYNC_TOKEN en el servidor.' }, { status: 503 })
+  }
   if (token !== requiredToken) {
     return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
   }

@@ -15,6 +15,9 @@ export type AdminEnvCheck = {
     serviceRoleKeyEqualsAnon: boolean
     serviceRoleJwtRole: string | null
     hasStripeSecretKey: boolean
+    hasStripeWebhookSecret: boolean
+    hasSyncToken: boolean
+    hasRevalidationSecret: boolean
     hasSmtpUser: boolean
     hasSmtpPassword: boolean
   }
@@ -89,6 +92,15 @@ export function checkAdminEnvironment(): AdminEnvCheck {
   if (!hasStripeSecretKey) {
     issues.push('Falta STRIPE_SECRET_KEY (crear productos y checkout desde admin).')
   }
+  if (!process.env.STRIPE_WEBHOOK_SECRET?.trim()) {
+    issues.push('Falta STRIPE_WEBHOOK_SECRET. Stripe no puede confirmar pedidos ni enviar el correo de compra.')
+  }
+  if (!process.env.SYNC_TOKEN?.trim()) {
+    issues.push('Falta SYNC_TOKEN. Las rutas de sincronización de catálogo y precios quedan cerradas.')
+  }
+  if (!process.env.REVALIDATION_SECRET?.trim()) {
+    issues.push('Falta REVALIDATION_SECRET. La ruta /api/revalidate queda cerrada.')
+  }
   const hasSmtpUser = smtpUserPresent()
   const hasSmtpPassword = smtpPasswordPresent()
   if (!hasSmtpUser || !hasSmtpPassword) {
@@ -112,6 +124,9 @@ export function checkAdminEnvironment(): AdminEnvCheck {
       serviceRoleKeyEqualsAnon,
       serviceRoleJwtRole,
       hasStripeSecretKey,
+      hasStripeWebhookSecret: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
+      hasSyncToken: Boolean(process.env.SYNC_TOKEN?.trim()),
+      hasRevalidationSecret: Boolean(process.env.REVALIDATION_SECRET?.trim()),
       hasSmtpUser,
       hasSmtpPassword,
     },
@@ -187,6 +202,20 @@ export async function probeDatabaseMigrations(sb: SupabaseClient): Promise<Migra
 
       if (probe.id === 'orders.customer_phone') {
         const { error } = await sb.from('orders').select('customer_phone').limit(1)
+        if (error && isMissingColumnError(error.message)) {
+          results.push({ ...base, status: 'missing', detail: error.message })
+          continue
+        }
+        if (error) {
+          results.push({ ...base, status: 'error', detail: error.message })
+          continue
+        }
+        results.push({ ...base, status: 'ok', detail: null })
+        continue
+      }
+
+      if (probe.id === 'orders.emails_sent') {
+        const { error } = await sb.from('orders').select('emails_sent,stripe_event_id,shipping_cents').limit(1)
         if (error && isMissingColumnError(error.message)) {
           results.push({ ...base, status: 'missing', detail: error.message })
           continue

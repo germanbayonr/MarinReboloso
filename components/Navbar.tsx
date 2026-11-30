@@ -131,6 +131,7 @@ export default function Navbar({
                   <Link
                     key={col.href}
                     href={col.href}
+                    prefetch={false}
                     onClick={() => setDrawerOpen(false)}
                     className="flex items-center gap-2 py-2 text-sm italic text-muted-foreground hover:text-foreground transition-colors"
                     suppressHydrationWarning
@@ -168,6 +169,7 @@ export default function Navbar({
                   <Link
                     key={cat.href}
                     href={cat.href}
+                    prefetch={false}
                     onClick={() => setDrawerOpen(false)}
                     className="flex items-center gap-2 py-2 text-sm italic text-muted-foreground hover:text-foreground transition-colors"
                     suppressHydrationWarning
@@ -181,6 +183,7 @@ export default function Navbar({
 
           <Link
             href="/catalogo"
+            prefetch={false}
             onClick={() => setDrawerOpen(false)}
             className="block py-3 font-serif text-base tracking-widest uppercase hover:text-accent transition-colors"
             suppressHydrationWarning

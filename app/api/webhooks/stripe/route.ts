@@ -7,6 +7,7 @@ import { getOrderConfirmationTemplate, getOrderEmailSubject } from '@/lib/mail/t
 import { getPublicSiteBaseUrl } from '@/lib/mail/site-url'
 import { sendMareboMailResult } from '@/lib/mail/send'
 import { checkoutNameFromStripeSession, customerPhoneFromStripeSession } from '@/lib/stripe-session-customer'
+import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 
 export const dynamic = 'force-dynamic'
 
@@ -506,6 +507,16 @@ export async function POST(req: Request) {
     orderId: inserted.id,
     customerEmail: customer_email || null,
   })
+
+  try {
+    revalidatePublicCatalog()
+  } catch (revalidateError) {
+    webhookLog('warn', 'No se pudo revalidar el catálogo tras el pedido', {
+      eventId: event.id,
+      orderId: inserted.id,
+      error: revalidateError instanceof Error ? revalidateError.message : String(revalidateError),
+    })
+  }
 
   const { data: orderRow, error: readErr } = await supabase.from('orders').select('*').eq('id', inserted.id).maybeSingle()
 

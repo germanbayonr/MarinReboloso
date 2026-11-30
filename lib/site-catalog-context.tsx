@@ -59,7 +59,7 @@ export function SiteCatalogProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      const res = await fetch('/api/catalog/snapshot', { cache: 'no-store' })
+      const res = await fetch('/api/catalog/snapshot')
       if (!res.ok) throw new Error('No se pudo cargar el catálogo')
       const data = (await res.json()) as SiteCatalogSnapshot
       applySnapshot(data)

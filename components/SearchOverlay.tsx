@@ -102,6 +102,7 @@ export default function SearchOverlay({ open, onClose }: { open: boolean; onClos
                 <Link
                   key={p.id}
                   href={href}
+                  prefetch={false}
                   onClick={onClose}
                   className="group flex items-center gap-4 px-3 py-3 -mx-3 hover:bg-gray-50 transition-colors duration-300"
                   suppressHydrationWarning

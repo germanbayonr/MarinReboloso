@@ -23,8 +23,8 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
   }
 
   return (
-    <div className="flex min-h-screen bg-[#f8f8f7]">
-      <div className="hidden min-h-screen w-60 flex-col md:flex">
+    <div className="flex h-dvh overflow-hidden bg-[#f8f8f7]">
+      <div className="hidden h-full w-60 shrink-0 md:flex">
         <AdminSidebar />
       </div>
 
@@ -41,8 +41,8 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
         </>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 flex-shrink-0 items-center justify-between border-b border-border bg-white px-4 md:px-6">
+      <div className="flex h-full min-w-0 flex-1 flex-col">
+        <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-white px-4 md:px-6">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -60,7 +60,7 @@ export default function AdminLayoutClient({ children }: { children: ReactNode })
           </div>
         </header>
 
-        <main className="flex-1 overflow-auto p-4 md:p-6">{children}</main>
+        <main className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">{children}</main>
       </div>
     </div>
   )
