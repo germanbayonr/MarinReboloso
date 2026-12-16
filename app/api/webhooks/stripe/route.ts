@@ -2,10 +2,7 @@ import { NextResponse } from 'next/server'
 import Stripe from 'stripe'
 import { getServiceSupabase } from '@/lib/admin/server'
 import type { AdminOrder } from '@/lib/admin/types'
-import { buildOrderLinesForEmail } from '@/lib/mail/build-order-email-lines'
-import { getOrderConfirmationTemplate, getOrderEmailSubject } from '@/lib/mail/templates'
-import { getPublicSiteBaseUrl } from '@/lib/mail/site-url'
-import { sendMareboMailResult } from '@/lib/mail/send'
+import { deliverNewOrderEmails, orderStillNeedsNotificationEmails } from '@/lib/mail/new-order-mail'
 import { checkoutNameFromStripeSession, customerPhoneFromStripeSession } from '@/lib/stripe-session-customer'
 import { revalidatePublicCatalog } from '@/lib/revalidate-catalog'
 
@@ -56,10 +53,6 @@ function isEventModeMismatched(event: Stripe.Event, secret: string): boolean {
   const mode = stripeSecretMode(secret)
   if (mode === 'unknown') return false
   return event.livemode !== (mode === 'live')
-}
-
-function shortOrderRef(orderId: string) {
-  return orderId.replace(/-/g, '').slice(0, 10).toUpperCase()
 }
 
 /** Alineado con admin: image_url string o array de URLs. */
@@ -296,56 +289,45 @@ function shippingFieldsFromSession(session: Stripe.Checkout.Session) {
   }
 }
 
-async function sendCustomerConfirmationMail(orderId: string, orderRow: AdminOrder, customerName: string) {
-  const siteUrl = getPublicSiteBaseUrl()
-  const orderRef = shortOrderRef(orderId)
-  const pack = await buildOrderLinesForEmail(orderRow)
-  const html = getOrderConfirmationTemplate({
-    customerName: customerName.trim() || 'Cliente',
-    siteUrl,
-    orderId,
-    orderRef,
-    ...pack,
-  })
-
-  const to = (orderRow.customer_email ?? '').trim()
-  if (!to) {
-    console.warn('[stripe webhook] Sin email de cliente; no se envía confirmación')
-    return { ok: false as const, error: 'Sin email' }
+async function ensureNewOrderEmails(
+  supabase: Awaited<ReturnType<typeof getServiceSupabase>>,
+  orderId: string,
+  eventId: string,
+) {
+  const { data, error } = await supabase.from('orders').select('*').eq('id', orderId).maybeSingle()
+  if (error || !data) {
+    webhookLog('error', 'No se pudo leer el pedido para enviar correos', {
+      eventId,
+      orderId,
+      error: error?.message ?? null,
+    })
+    return false
   }
 
-  const subject = getOrderEmailSubject('En preparación', customerName.trim() || 'Cliente')
-  const result = await sendMareboMailResult({ to, subject, html })
-  return result
-}
+  const row = data as AdminOrder & { emails_sent?: boolean | null }
+  if (!orderStillNeedsNotificationEmails(row.emails_sent)) return true
 
-async function sendShopNotificationMail(orderRow: AdminOrder, customerName: string, orderRef: string) {
-  const to = (process.env.ORDERS_NOTIFICATION_EMAIL || 'marebo.meri@gmail.com').trim()
-  const email = (orderRow.customer_email ?? '').trim()
-  const lines =
-    Array.isArray(orderRow.items_json) && orderRow.items_json.length > 0
-      ? (orderRow.items_json as { name?: string; quantity?: number }[])
-          .map((i) => `<li>${String(i.name ?? 'Pieza')} ×${Number(i.quantity ?? 1)}</li>`)
-          .join('')
-      : `<li>${orderRow.line_summary ?? 'Pedido'}</li>`
+  const mail = await deliverNewOrderEmails(row)
+  const customerMissing = !mail.customer.ok && mail.customer.error === 'Sin email de cliente'
+  if (mail.customer.ok) {
+    webhookLog('info', 'Correo de confirmación enviado', { eventId, orderId })
+  } else if (!customerMissing) {
+    webhookLog('error', 'Fallo correo de confirmación', { eventId, orderId, error: mail.customer.error })
+  }
+  if (mail.shop.ok) {
+    webhookLog('info', 'Aviso de pedido enviado a la tienda', { eventId, orderId })
+  } else {
+    webhookLog('error', 'Fallo aviso de pedido a la tienda', { eventId, orderId, error: mail.shop.error })
+  }
 
-  const html = `
-    <div style="font-family:system-ui,sans-serif;color:#111;">
-      <h2 style="margin:0 0 12px;">Nuevo pedido (Stripe)</h2>
-      <p><strong>Ref:</strong> ${orderRef}</p>
-      <p><strong>Cliente:</strong> ${customerName}</p>
-      <p><strong>Email:</strong> ${email || '—'}</p>
-      <p><strong>Teléfono:</strong> ${(orderRow.customer_phone ?? '').trim() || '—'}</p>
-      <p><strong>Total:</strong> ${orderRow.total_amount ?? '—'} ${orderRow.currency ?? ''}</p>
-      <ul>${lines}</ul>
-    </div>
-  `
+  const delivered = (mail.customer.ok || customerMissing) && mail.shop.ok
+  if (!delivered) return false
 
-  return sendMareboMailResult({
-    to,
-    subject: `Nuevo pedido · ${orderRef}`,
-    html,
-  })
+  const { error: upErr } = await supabase.from('orders').update({ emails_sent: true }).eq('id', orderId)
+  if (upErr) {
+    webhookLog('warn', 'No se pudo marcar emails_sent', { eventId, orderId, error: upErr.message })
+  }
+  return true
 }
 
 export async function POST(req: Request) {
@@ -419,6 +401,8 @@ export async function POST(req: Request) {
       eventId: event.id,
       orderId: byEventId,
     })
+    const mailed = await ensureNewOrderEmails(supabase, byEventId, event.id)
+    if (!mailed) return NextResponse.json({ error: 'Email failed' }, { status: 500 })
     return NextResponse.json({ received: true, duplicate: true, orderId: byEventId })
   }
 
@@ -434,7 +418,9 @@ export async function POST(req: Request) {
       sessionId,
       orderId: existing.id,
     })
-    return NextResponse.json({ received: true, duplicate: true })
+    const mailed = await ensureNewOrderEmails(supabase, String(existing.id), event.id)
+    if (!mailed) return NextResponse.json({ error: 'Email failed' }, { status: 500 })
+    return NextResponse.json({ received: true, duplicate: true, orderId: existing.id })
   }
 
   let built: Awaited<ReturnType<typeof buildItemsAndSummary>>
@@ -518,51 +504,8 @@ export async function POST(req: Request) {
     })
   }
 
-  const { data: orderRow, error: readErr } = await supabase.from('orders').select('*').eq('id', inserted.id).maybeSingle()
-
-  if (readErr || !orderRow) {
-    webhookLog('error', 'No se pudo releer pedido tras insert', {
-      eventId: event.id,
-      orderId: inserted.id,
-      error: readErr?.message ?? null,
-    })
-    return NextResponse.json({ received: true, warning: 'no read order' })
-  }
-
-  const row = orderRow as AdminOrder
-  const displayName = customer_name || row.customer_name || 'Cliente'
-  const orderRef = shortOrderRef(inserted.id)
-
-  const mail = await sendCustomerConfirmationMail(inserted.id, row, displayName)
-  if (mail.ok) {
-    webhookLog('info', 'Correo cliente enviado', { eventId: event.id, orderId: inserted.id })
-  } else {
-    webhookLog('error', 'Fallo correo cliente', {
-      eventId: event.id,
-      orderId: inserted.id,
-      error: mail.error,
-    })
-  }
-
-  const internal = await sendShopNotificationMail(row, displayName, orderRef)
-  if (!internal.ok) {
-    webhookLog('error', 'Fallo correo tienda', {
-      eventId: event.id,
-      orderId: inserted.id,
-      error: internal.error,
-    })
-  }
-
-  if (mail.ok) {
-    const { error: upErr } = await supabase.from('orders').update({ emails_sent: true }).eq('id', inserted.id)
-    if (upErr) {
-      webhookLog('warn', 'No se pudo marcar emails_sent (¿columna ausente?)', {
-        eventId: event.id,
-        orderId: inserted.id,
-        error: upErr.message,
-      })
-    }
-  }
+  const mailed = await ensureNewOrderEmails(supabase, inserted.id, event.id)
+  if (!mailed) return NextResponse.json({ error: 'Email failed' }, { status: 500 })
 
   return NextResponse.json({ received: true, orderId: inserted.id })
 }

@@ -65,17 +65,17 @@ export async function runAdminUpdateOrderStatus(
   const { data: refreshed, error: refetchErr } = await sb.from('orders').select('*').eq('id', orderId).maybeSingle()
   if (refetchErr || !refreshed) {
     console.warn('[admin] runAdminUpdateOrderStatus: no se pudo releer el pedido tras UPDATE', refetchErr?.message)
-    return { ok: true, email: 'none' }
   }
 
+  const source = (refreshed ?? { ...(row as AdminOrder), ...patch }) as AdminOrder
   const customer_email =
-    typeof refreshed.customer_email === 'string' ? refreshed.customer_email.trim() : ''
+    typeof source.customer_email === 'string' ? source.customer_email.trim() : ''
 
   if (!customer_email || !customer_email.includes('@')) {
     return { ok: true, email: 'none' }
   }
 
-  const mailResult = await notifyCustomerOrderStatusChange(refreshed as AdminOrder, status)
+  const mailResult = await notifyCustomerOrderStatusChange(source, status)
   if (!mailResult.ok) {
     return {
       ok: true,

@@ -17,6 +17,13 @@ node_modules
 !.next-env.d.ts
 out
 
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright-results.xml
+playwright-results.json
+
 # Intrusive / unrelated directories
 app-cc/
 app-gemini/

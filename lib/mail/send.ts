@@ -33,6 +33,7 @@ export async function sendMareboMailResult(params: {
   to: string
   subject: string
   html: string
+  replyTo?: string
 }): Promise<{ ok: true } | { ok: false; error: string }> {
   const transport = getMailTransporter()
   if (!transport) {
@@ -49,6 +50,7 @@ export async function sendMareboMailResult(params: {
       to: params.to,
       subject: params.subject,
       html: params.html,
+      ...(params.replyTo ? { replyTo: params.replyTo } : {}),
     })
     return { ok: true }
   } catch (e: unknown) {

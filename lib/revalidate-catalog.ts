@@ -12,9 +12,10 @@ interface RevalidateCatalogInput {
  * Next.js 16.1.6 exige el segundo argumento de `revalidateTag`.
  */
 export function revalidatePublicCatalog(input: RevalidateCatalogInput = {}) {
-  revalidateTag('catalog', 'max')
+  revalidateTag('catalog', { expire: 0 })
   revalidatePath('/', 'page')
   revalidatePath('/catalogo', 'page')
+  revalidatePath('/api/catalog/snapshot')
   revalidatePath('/coleccion/[slug]', 'page')
   revalidatePath('/categoria/[slug]', 'page')
   revalidatePath('/producto/[id]', 'page')

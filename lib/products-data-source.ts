@@ -54,7 +54,9 @@ async function loadActiveProductsUncached(): Promise<ProductsFetchResult> {
       return { products: [], fromFallback: false, error: error.message }
     }
 
-    const products = (data ?? []).map((row) => mapProductRow(row as Record<string, unknown>))
+    const products = (data ?? [])
+      .map((row) => mapProductRow(row as Record<string, unknown>))
+      .filter((product) => product.is_active !== false)
     return { products, fromFallback: false, error: null }
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error desconocido'
@@ -111,7 +113,7 @@ export const getStorefrontCatalog = cache(async (): Promise<{
   }
 })
 
-/** Productos de una colección en tienda: incluye pausados (`is_active=false`) para vista directa /coleccion/[slug]. */
+/** Productos visibles de una colección. Los pausados (`is_active=false`) no salen en la web. */
 async function loadProductsForCollectionSlugUncached(collectionSlug: string): Promise<ProductsFetchResult & { collectionSlug: string }> {
   const normalized = String(collectionSlug ?? '').toLowerCase().trim()
   const slugFilters = collectionSlugsForProductFilter(normalized)
@@ -121,6 +123,7 @@ async function loadProductsForCollectionSlugUncached(collectionSlug: string): Pr
     let { data, error } = await sb
       .from('products')
       .select(PRODUCT_SELECT)
+      .eq('is_active', true)
       .in('collection', slugFilters)
       .order('created_at', { ascending: false, nullsFirst: false })
       .limit(5000)
@@ -129,6 +132,7 @@ async function loadProductsForCollectionSlugUncached(collectionSlug: string): Pr
       const legacy = await sb
         .from('products')
         .select(PRODUCT_SELECT_LEGACY)
+        .eq('is_active', true)
         .in('collection', slugFilters)
         .order('created_at', { ascending: false, nullsFirst: false })
         .limit(5000)
@@ -148,7 +152,7 @@ async function loadProductsForCollectionSlugUncached(collectionSlug: string): Pr
 
     const products = (data ?? [])
       .map((row) => mapProductRow(row as Record<string, unknown>))
-      .filter((p) => productMatchesCollectionSlug(p.collection, normalized))
+      .filter((p) => p.is_active !== false && productMatchesCollectionSlug(p.collection, normalized))
 
     return { products, fromFallback: false, error: null, collectionSlug: normalized }
   } catch (e) {

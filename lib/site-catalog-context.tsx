@@ -29,6 +29,12 @@ interface SiteCatalogContextValue {
 
 const SiteCatalogContext = createContext<SiteCatalogContextValue | null>(null)
 
+function publicSnapshot(snapshot: SiteCatalogSnapshot): SiteCatalogSnapshot {
+  const products = snapshot.products.filter((product) => product.is_active !== false)
+  if (products.length === snapshot.products.length) return snapshot
+  return { ...snapshot, products }
+}
+
 export function SiteCatalogProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<SiteCatalogSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -49,23 +55,23 @@ export function SiteCatalogProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const cached = readSiteCatalogCache()
-      if (cached) {
-        applySnapshot(cached)
-        setLoading(false)
-        void preloadImages(cached.imageUrls)
-        return
-      }
+    const cached = readSiteCatalogCache()
+    if (cached) {
+      applySnapshot(publicSnapshot(cached))
+      setLoading(false)
+      void preloadImages(cached.imageUrls)
+    } else {
+      setLoading(true)
+    }
 
+    try {
       const res = await fetch('/api/catalog/snapshot')
       if (!res.ok) throw new Error('No se pudo cargar el catálogo')
-      const data = (await res.json()) as SiteCatalogSnapshot
+      const data = publicSnapshot((await res.json()) as SiteCatalogSnapshot)
       applySnapshot(data)
       void preloadImages(data.imageUrls)
     } catch {
-      setSnapshot(null)
+      if (!cached) setSnapshot(null)
     } finally {
       setLoading(false)
     }

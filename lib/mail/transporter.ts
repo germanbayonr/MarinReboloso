@@ -30,14 +30,19 @@ export function getMailTransporter() {
 
   const host = String(process.env.SMTP_HOST || 'smtp.gmail.com').trim() || 'smtp.gmail.com'
   const port = Number(String(process.env.SMTP_PORT || '465').trim()) || 465
+  const secureFlag = String(process.env.SMTP_SECURE ?? '').trim().toLowerCase()
+  const secure = secureFlag === 'true' ? true : secureFlag === 'false' ? false : port === 465
 
   return nodemailer.createTransport({
     host,
     port,
-    secure: true,
+    secure,
     auth: {
       user: String(process.env.SMTP_USER || user).trim(),
       pass: String(process.env.SMTP_PASSWORD || process.env.SMTP_PASS || pass).trim(),
     },
+    connectionTimeout: 12_000,
+    greetingTimeout: 12_000,
+    socketTimeout: 20_000,
   })
 }

@@ -313,6 +313,33 @@ export function getOrderConfirmationTemplate(params: OrderConfirmationTemplatePa
   return mareboShell(inner, { siteUrl, orderId })
 }
 
+/** Aviso distinto de la confirmación: el taller ya está montando el pedido. */
+export function getPreparingOrderTemplate(params: OrderConfirmationTemplateParams): string {
+  const { customerName, siteUrl, orderId, orderRef, lines, subtotalCents, shippingCents, totalCents, currency } =
+    params
+  const pedidoUrl = trackingHref(siteUrl, orderId)
+  const rows = productRowsWithPedidoLink(lines, currency, pedidoUrl)
+
+  const inner = `
+    ${progressBarHtml(1)}
+    <p style="margin:0 0 16px;font-family:${FONT_SANS};font-size:14px;line-height:1.6;color:${TEXT};text-align:center;">
+      Hola, ${escapeHtml(customerName)}.
+    </p>
+    <p style="margin:0 0 20px;font-family:${FONT_SANS};font-size:15px;line-height:1.8;color:${TEXT};text-align:center;">
+      Tu pedido ya está en preparación. Estamos montando tus piezas en el taller con el máximo cuidado.
+    </p>
+    <p style="margin:0 0 20px;font-family:${FONT_SANS};font-size:12px;color:${MUTED};text-align:center;">
+      Ref. ${escapeHtml(orderRef)}
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="border-collapse:collapse;">
+      ${rows}
+    </table>
+    ${totalsTable(subtotalCents, shippingCents, totalCents, currency)}
+    ${ctaButton(pedidoUrl, 'Ver seguimiento')}
+  `
+  return mareboShell(inner, { siteUrl, orderId })
+}
+
 export type ShippingCarrier = 'correos' | 'packlink'
 
 export type ShippingTemplateParams = {

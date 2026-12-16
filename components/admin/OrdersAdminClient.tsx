@@ -171,8 +171,6 @@ export default function OrdersAdminClient({ initialOrders }: { initialOrders: Ad
           toast.error(res.emailError ?? 'Estado guardado, pero falló el envío del correo (revisa SMTP en Vercel).')
         } else if (res.email === 'none') {
           toast.warning('Estado actualizado. El pedido no tiene email de cliente.')
-        } else if (next === 'preparando') {
-          toast.success('Estado actualizado (Preparando no envía correo automático).')
         } else {
           toast.success('Estado actualizado.')
         }

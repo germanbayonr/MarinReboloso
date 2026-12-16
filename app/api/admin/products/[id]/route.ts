@@ -39,7 +39,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     const result = await patchAdminProductRow(auth.sb, productId, patch)
     if (!result.ok) return jsonError(result.error, 400)
-    revalidatePublicCatalog({ productId })
+    revalidatePublicCatalog({
+      productId,
+      collectionSlug: result.product.collection,
+      categorySlug: result.product.category,
+    })
     return jsonOk({ product: result.product })
   } catch (e) {
     const message = e instanceof Error ? e.message : 'Error interno al actualizar producto'

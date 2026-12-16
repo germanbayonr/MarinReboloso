@@ -1,6 +1,6 @@
 import type { SiteCatalogSnapshot } from '@/lib/catalog-snapshot'
 
-const STORAGE_KEY = 'marebo:site-catalog:v1'
+const STORAGE_KEY = 'marebo:site-catalog:v2'
 const TTL_MS = 10 * 60 * 1000
 
 interface CachedPayload {

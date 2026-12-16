@@ -4,6 +4,7 @@ import {
   getCancelledOrderTemplate,
   getDeliveredTemplate,
   getOrderConfirmationTemplate,
+  getPreparingOrderTemplate,
   getOrderEmailSubject,
   getRefundedOrderTemplate,
   getShippingTemplate,
@@ -68,12 +69,28 @@ export async function notifyCustomerOrderStatusChange(
         })
         return sendMareboMailResult({
           to,
-          subject: getOrderEmailSubject('En preparación', name),
+          subject: getOrderEmailSubject('Confirmado', name),
           html,
         })
       }
       case 'preparando': {
-        return { ok: true, skipped: true }
+        const { lines, subtotalCents, shippingCents, totalCents, currency } = await buildOrderLinesForEmail(order)
+        const html = getPreparingOrderTemplate({
+          customerName: name,
+          siteUrl,
+          orderId: order.id,
+          orderRef: ref,
+          lines,
+          subtotalCents,
+          shippingCents,
+          totalCents,
+          currency,
+        })
+        return sendMareboMailResult({
+          to,
+          subject: getOrderEmailSubject('En preparación', name),
+          html,
+        })
       }
       case 'enviado': {
         const { lines, subtotalCents, shippingCents, totalCents, currency } = await buildOrderLinesForEmail(order)

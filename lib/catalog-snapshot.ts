@@ -33,7 +33,7 @@ export async function buildSiteCatalogSnapshot(): Promise<SiteCatalogSnapshot> {
   if (loaded.error && !loaded.fromFallback && loaded.products.length === 0) {
     throw new Error(loaded.error)
   }
-  const products: AdminProduct[] = loaded.products
+  const products: AdminProduct[] = loaded.products.filter((product) => product.is_active !== false)
   const fromFallback = loaded.fromFallback
   const collections = fromFallback ? [] : await fetchCollectionsVisibleOnSite()
   const collectionHeroUrls = imageUrlsFromCollections(collections)

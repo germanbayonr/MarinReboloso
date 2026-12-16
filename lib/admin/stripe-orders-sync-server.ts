@@ -2,6 +2,7 @@ import Stripe from 'stripe'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AdminOrder } from '@/lib/admin/types'
 import { stripeSecretKey } from '@/lib/admin/stripe-secret-key'
+import { deliverNewOrderEmails, shouldEmailImportedStripeSession } from '@/lib/mail/new-order-mail'
 import { checkoutNameFromStripeSession, customerPhoneFromStripeSession } from '@/lib/stripe-session-customer'
 
 export type AdminStripeSyncInput = {
@@ -36,6 +37,20 @@ function shippingFieldsFromStripeSession(session: Stripe.Checkout.Session) {
     shipping_city: addr?.city?.trim() || null,
     shipping_postal_code: addr?.postal_code?.trim() || null,
     shipping_country: addr?.country?.trim() || null,
+  }
+}
+
+async function notifyImportedOrder(sb: SupabaseClient, order: AdminOrder) {
+  try {
+    const mail = await deliverNewOrderEmails(order)
+    const customerMissing = !mail.customer.ok && mail.customer.error === 'Sin email de cliente'
+    if ((mail.customer.ok || customerMissing) && mail.shop.ok) {
+      await sb.from('orders').update({ emails_sent: true }).eq('id', order.id)
+      return
+    }
+    console.error('[stripe sync] correo de pedido no enviado', order.id)
+  } catch (error) {
+    console.error('[stripe sync] error enviando correos', order.id, error)
   }
 }
 
@@ -170,12 +185,22 @@ export async function runSyncOrdersFromStripe(
         delete fallbackPayload.shipping_cents
         const fallback = await sb.from('orders').insert(fallbackPayload).select('*').maybeSingle()
         if (fallback.error) return { ok: false, error: fallback.error.message }
-        if (fallback.data?.id) insertedIds.push(String(fallback.data.id))
+        if (fallback.data?.id) {
+          insertedIds.push(String(fallback.data.id))
+          if (shouldEmailImportedStripeSession(session.created)) {
+            await notifyImportedOrder(sb, fallback.data as AdminOrder)
+          }
+        }
         continue
       }
       return { ok: false, error: error.message }
     }
-    if (data?.id) insertedIds.push(String(data.id))
+    if (data?.id) {
+      insertedIds.push(String(data.id))
+      if (shouldEmailImportedStripeSession(session.created)) {
+        await notifyImportedOrder(sb, data as AdminOrder)
+      }
+    }
   }
 
   let importedOrders: AdminOrder[] = []

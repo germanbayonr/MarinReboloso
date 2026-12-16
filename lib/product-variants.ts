@@ -344,11 +344,12 @@ function mergeGroupedProduct(members: AdminProduct[], collection: string | null)
 
 /** Unifica productos con nombre base común en un solo producto con variantes. */
 export function groupSimilarProductsForStorefront(products: AdminProduct[]): StorefrontProduct[] {
+  const visible = products.filter((product) => product.is_active !== false)
   const explicit: StorefrontProduct[] = []
   const toGroup = new Map<string, AdminProduct[]>()
   const consumed = new Set<string>()
 
-  for (const p of products) {
+  for (const p of visible) {
     if (p.has_variants && p.variants.items.length > 0) {
       const galleryUrls = allImageUrlsFromProduct(p)
       const variantUrls = p.variants.items.flatMap((i) => i.image_urls ?? [i.image_url]).filter(Boolean)
@@ -380,7 +381,7 @@ export function groupSimilarProductsForStorefront(products: AdminProduct[]): Sto
     grouped.push(mergeGroupedProduct(members, members[0].collection))
   }
 
-  const singles: StorefrontProduct[] = products
+  const singles: StorefrontProduct[] = visible
     .filter((p) => !consumed.has(p.id))
     .map((p) => {
       const urls = allImageUrlsFromProduct(p)

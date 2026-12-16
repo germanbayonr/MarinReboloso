@@ -37,7 +37,7 @@ export default function NovedadesCarousel() {
   const items = useMemo(() => {
     if (!ready) return []
     return products
-      .filter((p) => !isCollectionHidden(p.collection, hiddenCollectionSlugs))
+      .filter((p) => p.is_active !== false && !isCollectionHidden(p.collection, hiddenCollectionSlugs))
       .sort((a, b) => {
         const ta = a.created_at ? Date.parse(a.created_at) : 0
         const tb = b.created_at ? Date.parse(b.created_at) : 0
